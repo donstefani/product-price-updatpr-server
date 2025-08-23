@@ -6,6 +6,8 @@
   "scripts": {
     "build": "tsc",
     "start:dev": "nodemon --exec \"serverless offline\"",
+    "deploy": "serverless deploy --stage production --verbose",
+    "remove": "serverless remove --stage production --verbose",
     "test": "jest",
     "test:watch": "jest --watch"
   },
