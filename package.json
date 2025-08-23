@@ -1,0 +1,43 @@
+{
+  "name": "serverless-4",
+  "version": "1.0.0",
+  "description": "",
+  "main": "handler.js",
+  "scripts": {
+    "build": "tsc",
+    "start:dev": "nodemon --exec \"serverless offline\"",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.x",
+    "@aws-sdk/client-s3": "^3.x",
+    "@aws-sdk/lib-dynamodb": "^3.x",
+    "@shopify/shopify-api": "^11.14.1",
+    "axios": "^1.x",
+    "csv-parser": "^3.x",
+    "csv-writer": "^1.x",
+    "serverless": "^4.17.2"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudwatch-logs": "^3.859.0",
+    "@types/aws-lambda": "^8.10.152",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.1.0",
+    "eslint": "^9.32.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.3",
+    "jest": "^30.0.5",
+    "nodemon": "^3.1.10",
+    "prettier": "^3.6.2",
+    "serverless-offline": "^14.4.0",
+    "ts-jest": "^29.4.0",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.9.2"
+  }
+}

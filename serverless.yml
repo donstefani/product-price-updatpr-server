@@ -1,0 +1,99 @@
+service: product-price-updater-server
+frameworkVersion: "4"
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: us-east-2
+  environment:
+    AWS_ROLE: ${env.AWS_ROLE}
+    AWS_DYNAMODB_TABLE: shopify-connector-tokens
+    AWS_S3_BUCKET_NAME: ${env.AWS_S3_BUCKET_NAME}
+    AWS_S3_BUCKET_ARN: ${env.AWS_S3_BUCKET_ARN}
+    NODE_ENV: ${env.NODE_ENV}
+    REGION: us-east-2
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+          Resource: 
+            - "arn:aws:dynamodb:us-east-2:767398030559:table/shopify-connector-tokens"
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+            - s3:PutObject
+            - s3:DeleteObject
+            - s3:ListBucket
+          Resource:
+            - "arn:aws:s3:::product-price-updater"
+            - "arn:aws:s3:::product-price-updater/*"
+
+functions:
+  hello:
+    handler: handler.hello
+    events:
+      - http:
+          path: /hello
+          method: get
+          cors: true
+  
+  shopifyProxy:
+    handler: handler.shopifyProxy
+    events:
+      - http:
+          path: /api/shopify/products
+          method: get
+          cors: true
+      - http:
+          path: /api/shopify/collections
+          method: get
+          cors: true
+      - http:
+          path: /api/shopify/variants/{id}
+          method: put
+          cors: true
+  
+  csvProcessor:
+    handler: handler.csvProcessor
+    events:
+      - http:
+          path: /api/csv/{proxy+}
+          method: any
+          cors: true
+
+resources:
+  Resources:
+    ShopifyTokensTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: shopify-connector-tokens
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: shopDomain
+            AttributeType: S
+        KeySchema:
+          - AttributeName: shopDomain
+            KeyType: HASH
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: 3001
+    lambdaPort: 3002
+    cors:
+      origin: "*"
+      headers:
+        - Content-Type
+        - X-Amz-Date
+        - Authorization
+        - X-Api-Key
+        - X-Amz-Security-Token
+        - X-Amz-User-Agent
+      allowCredentials: false
