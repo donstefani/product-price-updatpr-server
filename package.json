@@ -23,13 +23,15 @@
     "axios": "^1.x",
     "csv-parser": "^3.x",
     "csv-writer": "^1.x",
-    "serverless": "^4.17.2"
+    "serverless": "^4.17.2",
+    "uuid": "^10.0.0"
   },
   "devDependencies": {
     "@aws-sdk/client-cloudwatch-logs": "^3.859.0",
     "@types/aws-lambda": "^8.10.152",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.1.0",
+    "@types/uuid": "^10.0.0",
     "eslint": "^9.32.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.3",

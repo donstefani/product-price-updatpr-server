@@ -8,6 +8,7 @@ provider:
   environment:
     AWS_ROLE: ${env.AWS_ROLE}
     AWS_DYNAMODB_TABLE: shopify-connector-tokens
+    AWS_DYNAMODB_PRICE_HISTORY_TABLE: price-change-history
     AWS_S3_BUCKET_NAME: ${env.AWS_S3_BUCKET_NAME}
     AWS_S3_BUCKET_ARN: ${env.AWS_S3_BUCKET_ARN}
     NODE_ENV: ${env.NODE_ENV}
@@ -21,8 +22,12 @@ provider:
             - dynamodb:PutItem
             - dynamodb:UpdateItem
             - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:Scan
           Resource: 
             - "arn:aws:dynamodb:us-east-2:767398030559:table/shopify-connector-tokens"
+            - "arn:aws:dynamodb:us-east-2:767398030559:table/price-change-history"
+            - "arn:aws:dynamodb:us-east-2:767398030559:table/price-change-history/index/*"
         - Effect: Allow
           Action:
             - s3:GetObject
@@ -65,20 +70,26 @@ functions:
           path: /api/csv/{proxy+}
           method: any
           cors: true
-
-resources:
-  Resources:
-    ShopifyTokensTable:
-      Type: AWS::DynamoDB::Table
-      Properties:
-        TableName: shopify-connector-tokens
-        BillingMode: PAY_PER_REQUEST
-        AttributeDefinitions:
-          - AttributeName: shopDomain
-            AttributeType: S
-        KeySchema:
-          - AttributeName: shopDomain
-            KeyType: HASH
+  
+  priceChangeProcessor:
+    handler: handler.priceChangeProcessor
+    events:
+      - http:
+          path: /api/price-change/process
+          method: post
+          cors: true
+      - http:
+          path: /api/price-change/history
+          method: get
+          cors: true
+      - http:
+          path: /api/price-change/rollback/{operationId}
+          method: get
+          cors: true
+      - http:
+          path: /api/price-change/repeat/{operationId}
+          method: get
+          cors: true
 
 plugins:
   - serverless-offline
@@ -88,7 +99,7 @@ custom:
     httpPort: 3001
     lambdaPort: 3002
     cors:
-      origin: "*"
+      origin: "http://localhost:3000"
       headers:
         - Content-Type
         - X-Amz-Date
@@ -96,4 +107,41 @@ custom:
         - X-Api-Key
         - X-Amz-Security-Token
         - X-Amz-User-Agent
-      allowCredentials: false
+      allowCredentials: true
+
+resources:
+  Resources:
+    PriceChangeHistoryTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: price-change-history
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: operationId
+            AttributeType: S
+          - AttributeName: timestamp
+            AttributeType: S
+          - AttributeName: shopDomain
+            AttributeType: S
+          - AttributeName: userId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: operationId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: ShopDomainTimestampIndex
+            KeySchema:
+              - AttributeName: shopDomain
+                KeyType: HASH
+              - AttributeName: timestamp
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+          - IndexName: UserIdTimestampIndex
+            KeySchema:
+              - AttributeName: userId
+                KeyType: HASH
+              - AttributeName: timestamp
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
