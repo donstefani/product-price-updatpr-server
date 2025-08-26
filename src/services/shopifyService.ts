@@ -335,62 +335,59 @@ export class ShopifyService {
     return { products };
   }
 
-  // Update product variant price
+  // Update product variant price using REST API (more reliable than GraphQL for mutations)
   async updateProductVariant(variantId: string, price: string): Promise<{ variant: ShopifyVariant }> {
-    const query = `
-      mutation productVariantUpdate($input: ProductVariantInput!) {
-        productVariantUpdate(input: $input) {
-          productVariant {
-            id
-            title
-            price
-            compareAtPrice
-            sku
-            inventoryQuantity
-            selectedOptions {
-              name
-              value
-            }
-          }
-          userErrors {
-            field
-            message
-          }
-        }
+    try {
+      // Extract the numeric ID from the GraphQL ID
+      const numericId = variantId.split('/').pop();
+      
+      if (!numericId) {
+        throw new Error('Invalid variant ID format');
       }
-    `;
 
-    const variables = {
-      input: {
-        id: variantId,
-        price,
-      },
-    };
+      const accessToken = await this.getAuthToken();
+      const url = `${this.baseUrl}/admin/api/2024-01/variants/${numericId}.json`;
+      
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': accessToken,
+        },
+        body: JSON.stringify({
+          variant: {
+            id: numericId,
+            price: price,
+          },
+        }),
+      });
 
-    const data = await this.makeGraphQLQuery(query, variables);
-    
-    if (data.productVariantUpdate.userErrors.length > 0) {
-      throw new Error(`GraphQL mutation errors: ${JSON.stringify(data.productVariantUpdate.userErrors)}`);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`REST API error: ${response.status} ${response.statusText} - ${errorText}`);
+      }
+
+      const data = await response.json() as any;
+      const variant = data.variant;
+      
+      return {
+        variant: {
+          id: `gid://shopify/ProductVariant/${variant.id}`,
+          product_id: variant.product_id.toString(),
+          title: variant.title,
+          price: variant.price,
+          compare_at_price: variant.compare_at_price,
+          sku: variant.sku,
+          inventory_quantity: variant.inventory_quantity || 0,
+          weight: variant.weight || 0,
+          weight_unit: variant.weight_unit || 'kg',
+          selected_options: [], // REST API doesn't provide this directly
+        },
+      };
+    } catch (error) {
+      console.error('Failed to update product variant:', error);
+      throw new Error(`REST API error: ${error}`);
     }
-
-    const variant = data.productVariantUpdate.productVariant;
-    return {
-      variant: {
-        id: variant.id,
-        product_id: variant.id.split('/').slice(-2, -1)[0], // Extract product ID from variant ID
-        title: variant.title,
-        price: variant.price,
-        compare_at_price: variant.compareAtPrice,
-        sku: variant.sku,
-        inventory_quantity: variant.inventoryQuantity,
-        weight: 0, // Default value since weight field doesn't exist
-        weight_unit: 'kg', // Default value since weightUnit field doesn't exist
-        selected_options: variant.selectedOptions.map((so: any) => ({
-          name: so.name,
-          value: so.value,
-        })),
-      },
-    };
   }
 
   // Get a specific product by ID
@@ -504,5 +501,106 @@ export class ShopifyService {
     const data = await this.makeGraphQLQuery(query, variables);
     
     return { collection: data.collection };
+  }
+
+  // Get a specific product by handle
+  async getProductByHandle(handle: string): Promise<ShopifyProduct | null> {
+    const query = `
+      query GetProductByHandle($handle: String!) {
+        productByHandle(handle: $handle) {
+          id
+          title
+          handle
+          status
+          vendor
+          productType
+          tags
+          variants(first: 10) {
+            edges {
+              node {
+                id
+                title
+                price
+                compareAtPrice
+                sku
+                inventoryQuantity
+                selectedOptions {
+                  name
+                  value
+                }
+              }
+            }
+          }
+          images(first: 10) {
+            edges {
+              node {
+                id
+                url
+              }
+            }
+          }
+          options {
+            id
+            name
+            position
+            values
+          }
+          createdAt
+          updatedAt
+        }
+      }
+    `;
+
+    try {
+      const variables = { handle };
+      const data = await this.makeGraphQLQuery(query, variables);
+      
+      if (!data.productByHandle) {
+        return null;
+      }
+
+      const product = data.productByHandle;
+      return {
+        id: product.id,
+        title: product.title,
+        handle: product.handle,
+        status: product.status,
+        vendor: product.vendor,
+        product_type: product.productType,
+        tags: product.tags,
+        variants: product.variants.edges.map((edge: any) => ({
+          id: edge.node.id,
+          product_id: product.id,
+          title: edge.node.title,
+          price: edge.node.price,
+          compare_at_price: edge.node.compareAtPrice,
+          sku: edge.node.sku,
+          inventory_quantity: edge.node.inventoryQuantity,
+          weight: 0, // Default value since weight field doesn't exist
+          weight_unit: 'kg', // Default value since weightUnit field doesn't exist
+          selected_options: edge.node.selectedOptions.map((so: any) => ({
+            name: so.name,
+            value: so.value,
+          })),
+        })),
+        images: product.images.edges.map((iEdge: any) => ({
+          id: iEdge.node.id,
+          src: iEdge.node.url,
+          alt: '', // Default value since alt field doesn't exist
+          position: 0, // Default value since position field doesn't exist
+        })),
+        options: product.options.map((option: any) => ({
+          id: option.id,
+          name: option.name,
+          position: option.position,
+          values: option.values,
+        })),
+        created_at: product.createdAt,
+        updated_at: product.updatedAt,
+      };
+    } catch (error) {
+      console.error(`Error getting product by handle ${handle}:`, error);
+      return null;
+    }
   }
 }
